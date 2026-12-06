@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% from 'shared/report.html' import badge %}
+{% block title %}HoosFind | Lost and found{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h1>Lost and found on Grounds</h1>
+    <p>Browse campus reports or post an item you lost or found.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('items.create') if g.user else url_for('auth.access') }}">+ Report an item</a>
+</header>
+<form class="panel filters" method="get" action="{{ url_for('items.browse') }}">
+  <div class="search-line">
+    <label>Search reports <input type="search" name="q" value="{{ filters.q }}" maxlength="150" placeholder="Item name or description"></label>
+    <button type="submit" class="button secondary">Search</button>
+    <a href="{{ url_for('items.browse') }}" class="button plain">Clear</a>
+  </div>
+  <div class="filter-grid">
+    <div>
+      <label for="filter-type">Type</label>
+      <select name="type" id="filter-type">
+        <option value="">All types</option>
+        {% for type in report_types %}
+          <option value="{{ type }}"{% if filters.type == type %} selected{% endif %}>{{ type | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="filter-category">Category</label>
+      <select name="category" id="filter-category">
+        <option value="">All categories</option>
+        {% for category in categories %}
+          <option value="{{ category.categoryID }}"{% if filters.category == category.categoryID %} selected{% endif %}>{{ category.categoryName }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="filter-location">Location</label>
+      <select name="location" id="filter-location">
+        <option value="">All locations</option>
+        {% for location in locations %}
+          <option value="{{ location.locationID }}"{% if filters.location == location.locationID %} selected{% endif %}>{{ location.locationName }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="filter-status">Status</label>
+      <select name="status" id="filter-status">
+        <option value="">All statuses</option>
+        {% for status in ('OPEN', 'RESOLVED', 'CLAIMED', 'RETURNED') %}
+          <option value="{{ status }}"{% if filters.status == status %} selected{% endif %}>{{ status | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <label>From <input type="date" name="from" value="{{ filters.from or '' }}"></label>
+    <label>To <input type="date" name="to" value="{{ filters.to or '' }}"></label>
+    <div>
+      <label for="filter-sort">Sort by date</label>
+      <select name="sort" id="filter-sort">
+        <option value="newest">Newest first</option>
+        <option value="oldest"{% if filters.sort == 'oldest' %} selected{% endif %}>Oldest first</option>
+      </select>
+    </div>
+  </div>
+</form>
+<p class="result-count">{{ reports | length }} {{ 'report' if reports | length == 1 else 'reports' }}</p>
+<div class="report-list">
+  {% for report in reports %}
+    <article class="report-row">
+      {% if report.thumbnail %}
+        <img class="thumbnail" src="{{ report.thumbnail }}" alt="" loading="lazy" width="72" height="72">
+      {% else %}
+        <span class="thumbnail missing-photo" aria-hidden="true">No photo</span>
+      {% endif %}
+      <div class="report-overview">
+        <h2><a href="{{ url_for('items.detail', item_id=report.itemID) }}">{{ report.title }}</a></h2>
+        <div class="report-description">{{ report.description }}</div>
+        <p class="help">{{ report.locationName }} · {{ report.reportDate.strftime('%b %d, %Y') }}{% if report.categoryNames %} · {{ report.categoryNames }}{% endif %}</p>
+      </div>
+      <div class="report-tags">{{ badge(report.reportType) }} {{ badge(report.status) }}</div>
+    </article>
+  {% else %}
+    <div class="panel"><p>No reports match these filters. Try a different search.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

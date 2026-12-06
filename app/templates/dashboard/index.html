@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% from 'shared/report.html' import badge %}
+{% block title %}HoosFind | Dashboard{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h1>Welcome, {{ g.user.name }}</h1>
+    <p>Manage your reports and track claims.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('items.create') }}">+ New report</a>
+</header>
+<div class="stats">
+  <div class="panel"><span>Open reports</span><strong>{{ open_count }}</strong></div>
+  <div class="panel"><span>Submitted claims</span><strong>{{ submitted | length }}</strong></div>
+  <div class="panel"><span>Claims to review</span><strong>{{ pending_count }}</strong></div>
+</div>
+<nav class="tabs" aria-label="Dashboard">
+  {% for key, text in [('reports', 'My reports'), ('submitted', 'Submitted claims'), ('received', 'Received claims')] %}
+    <a href="{{ url_for('dashboard.index', view=key) }}"{% if key == view %} aria-current="page"{% endif %}>{{ text }}</a>
+  {% endfor %}
+</nav>
+<div class="report-list">
+  {% if view == 'reports' %}
+    {% for report in reports %}
+      <article class="dashboard-row">
+        <div class="report-overview">
+          <h2><a href="{{ url_for('items.detail', item_id=report.itemID) }}">{{ report.title }}</a></h2>
+          <p class="help">{{ report.locationName }} · {{ report.reportDate.strftime('%b %d, %Y') }}</p>
+        </div>
+        <div class="report-tags">{{ badge(report.reportType) }} {{ badge(report.status) }}</div>
+        <div class="actions">
+          {% if report.reportType == 'FOUND' %}<a class="button plain" href="{{ url_for('claims.review', item_id=report.itemID) }}">Claims</a>{% endif %}
+          <a class="button plain" href="{{ url_for('items.edit', item_id=report.itemID) }}">Edit</a>
+          <a class="button danger-outline" href="{{ url_for('items.delete', item_id=report.itemID) }}">Delete</a>
+        </div>
+      </article>
+    {% else %}
+      <div class="panel"><p>You haven’t posted a report yet.</p></div>
+    {% endfor %}
+  {% else %}
+    {% for claim in submitted if view == 'submitted' %}
+      <article class="dashboard-row">
+        <div class="report-overview">
+          <h2><a href="{{ url_for('items.detail', item_id=claim.itemID) }}">{{ claim.title }}</a></h2>
+          <p class="help">{{ claim.claimDate.strftime('%b %d, %Y') }}</p>
+          <p class="preserve-lines">{{ claim.message }}</p>
+        </div>
+        <div>{{ badge(claim.claimStatus) }}</div>
+      </article>
+    {% endfor %}
+    {% for claim in received if view == 'received' %}
+      <article class="dashboard-row">
+        <div class="report-overview">
+          <h2><a href="{{ url_for('claims.review', item_id=claim.itemID) }}">{{ claim.title }}</a></h2>
+          <p class="help">{{ claim.claimant }} · {{ claim.claimDate.strftime('%b %d, %Y') }}</p>
+        </div>
+        <div>{{ badge(claim.claimStatus) }}</div>
+        <a class="button plain" href="{{ url_for('claims.review', item_id=claim.itemID) }}">Review</a>
+      </article>
+    {% endfor %}
+    {% if (view == 'submitted' and not submitted) or (view == 'received' and not received) %}
+      <div class="panel"><p>You have no {{ view }} claims.</p></div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,5 +1,7 @@
-"""Future atomic workflows for claim decisions and related item status updates.
+from pymysql.err import MySQLError
 
-Enforce report ownership, valid status transitions, and the selected policy for
-competing pending claims inside the transaction.
-"""
+
+def claim_error(exc):
+    if isinstance(exc, MySQLError) and exc.args[0] == 1644:
+        return exc.args[1]
+    return None

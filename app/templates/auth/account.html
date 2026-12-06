@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}HoosFind | Account{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h1>Your account</h1>
+    <p>{{ g.user.email }}</p>
+  </div>
+</header>
+<section class="panel narrow">
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Name <input name="name" autocomplete="name" required maxlength="100" value="{{ name }}"></label>
+    <label>Phone numbers <textarea name="phones" rows="5" aria-describedby="phone-help">{{ phones }}</textarea></label>
+    <p id="phone-help" class="help">Optional. Enter one number per line, up to eight numbers. Only you can see them.</p>
+    <div><button class="button primary">Save changes</button></div>
+  </form>
+</section>
+{% endblock %}

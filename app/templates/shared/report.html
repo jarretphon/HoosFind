@@ -1,0 +1,12 @@
+{% macro badge(value) -%}
+  <span class="badge badge-{{ value | lower }}">{{ value | capitalize }}</span>
+{%- endmacro %}
+
+{% macro location_details(report) -%}
+  {{ report.locationName }}
+  {%- if report.block %} · {{ report.block }}{% endif %}
+  {%- if report.floor %} · Floor {{ report.floor }}{% endif %}
+  {%- if report.roomNumber %} · {{ report.roomNumber }}{% endif %}
+  {%- if report.area %} · {{ report.area }}{% endif %}
+  {%- if report.closestLandmark %} · Near {{ report.closestLandmark }}{% endif %}
+{%- endmacro %}

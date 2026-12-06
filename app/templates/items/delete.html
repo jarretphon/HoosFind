@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}HoosFind | Delete report{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Delete this report?</h1>
+  <p><strong>{{ report.title }}</strong> and its photos and claims will be permanently deleted.</p>
+  <form method="post" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="button danger">Delete report</button>
+    <a class="button plain" href="{{ url_for('items.detail', item_id=report.itemID) }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

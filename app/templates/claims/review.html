@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% from 'shared/report.html' import badge %}
+{% block title %}HoosFind | Review claims{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('items.detail', item_id=report.itemID) }}">← Report details</a>
+<header class="page-heading">
+  <div>
+    <h1>Claims for {{ report.title }}</h1>
+    <p>Review the identifying details before making a decision.</p>
+  </div>
+  <div>{{ badge(report.status) }}</div>
+</header>
+<div class="stack">
+  {% for claim in claims %}
+    <article class="panel">
+      <div class="claim-heading">
+        <h2>{{ claim.claimant }}</h2>
+        {{ badge(claim.claimStatus) }}
+      </div>
+      <p class="help">Submitted {{ claim.claimDate.strftime('%B %d, %Y') }}</p>
+      <p class="preserve-lines">{{ claim.message }}</p>
+      {% if claim.claimStatus == 'PENDING' and report.status == 'OPEN' %}
+        <form method="post" action="{{ url_for('claims.decide', item_id=report.itemID, claim_id=claim.claimID) }}" class="actions">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="button primary" name="decision" value="ACCEPTED">Accept claim</button>
+          <button class="button danger-outline" name="decision" value="REJECTED">Reject claim</button>
+        </form>
+        <p class="help decision-help">Accepting a claim closes the report to new claims and rejects the remaining pending claims.</p>
+      {% endif %}
+    </article>
+  {% else %}
+    <div class="panel"><p>No one has submitted a claim yet.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}
