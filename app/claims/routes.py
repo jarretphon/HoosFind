@@ -2,7 +2,7 @@
 from flask import flash, g, redirect, render_template, request, url_for
 
 from . import bp, queries, services
-from ..items.routes import get_report
+from ..items import services as item_services
 from ..security import login_required, text_field
 
 
@@ -12,9 +12,8 @@ def submit(item_id):
     try:
         message = text_field(request.form,"message","Identifying details",1000)
     except ValueError as exc:
-        from ..db import one
-        report = get_report(item_id)
-        claim = one("SELECT * FROM claim WHERE itemID=? AND userID=?",(item_id,g.user["userID"]))
+        report = item_services.get_report(item_id)
+        claim = queries.for_user_report(item_id, g.user["userID"])
         return render_template("items/detail.html",report=report,my_claim=claim,error=str(exc),
                                claim_message=request.form.get("message",""),back_url=url_for("items.index")),400
     services.submit(item_id,g.user["userID"],message)
@@ -25,7 +24,7 @@ def submit(item_id):
 @bp.get("/items/<int:item_id>")
 @login_required
 def review(item_id):
-    report = get_report(item_id,owner=True)
+    report = item_services.get_report(item_id, owner_id=g.user["userID"])
     return render_template("claims/review.html",report=report,claims=queries.for_report(item_id))
 
 

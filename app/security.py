@@ -7,9 +7,6 @@ from urllib.parse import urlsplit
 
 from flask import abort, g, redirect, request, session, url_for
 
-from .db import one
-
-
 def csrf_token():
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
@@ -55,6 +52,9 @@ def text_field(form, name, label, maximum, required=True):
 
 
 def init_app(app):
+    # Import after security helpers are defined: auth routes use those helpers.
+    from .auth import queries as auth_queries
+
     app.jinja_env.globals["csrf_token"] = csrf_token
 
     @app.before_request
@@ -74,9 +74,6 @@ def init_app(app):
                 abort(400, "This form expired. Refresh the page and try again.")
         user_id = session.get("user_id")
         if user_id is not None:
-            g.user = one(
-                "SELECT userID, name, email FROM user_account WHERE userID = ?",
-                (user_id,),
-            )
+            g.user = auth_queries.by_id(user_id)
             if g.user is None:
                 session.clear()

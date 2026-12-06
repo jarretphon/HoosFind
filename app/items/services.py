@@ -9,8 +9,19 @@ from pathlib import Path
 from flask import abort, current_app
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from ..db import all_rows, lock_report, one, run, transaction
+from ..db import transaction
 from ..security import text_field
+from . import queries
+
+
+def get_report(item_id, owner_id=None):
+    """Shared report lookup used by report and claim routes."""
+    report = queries.get(item_id)
+    if report is None:
+        abort(404, "This report no longer exists.")
+    if owner_id is not None and report["userID"] != owner_id:
+        abort(403, "Only the report creator can perform this action.")
+    return report
 
 
 def validate(form):
@@ -30,25 +41,13 @@ def validate(form):
         values["categoryIDs"] = sorted(set(int(v) for v in form.getlist("categoryIDs")))
     except (ValueError, TypeError):
         raise ValueError("Select a location and at least one category.") from None
-    if not values["categoryIDs"] or not one(
-        "SELECT locationID FROM location WHERE locationID=?", (values["locationID"],)
-    ):
+    if not values["categoryIDs"] or not queries.location_exists(values["locationID"]):
         raise ValueError("Select a location and at least one category.")
     if len(values["categoryIDs"]) > 100:
         raise ValueError("Too many categories selected.")
-    marks = ",".join("?" for _ in values["categoryIDs"])
-    if len(
-        all_rows(
-            f"SELECT categoryID FROM category WHERE categoryID IN ({marks})",
-            values["categoryIDs"],
-        )
-    ) != len(values["categoryIDs"]):
+    if len(queries.existing_categories(values["categoryIDs"])) != len(values["categoryIDs"]):
         raise ValueError("One of the selected categories does not exist.")
-    location = one(
-        "SELECT (SELECT COUNT(*) FROM building WHERE locationID=?) + (SELECT COUNT(*) FROM outdoors WHERE locationID=?) AS n",
-        (values["locationID"], values["locationID"]),
-    )
-    if location["n"] != 1:
+    if queries.location_subtype_count(values["locationID"]) != 1:
         raise ValueError(
             "This location is not configured correctly; select another location."
         )
@@ -119,54 +118,25 @@ def save(values, files, user_id, item_id=None):
         try:
             with transaction():
                 if item_id is not None:
-                    report = lock_report(item_id)
+                    report = queries.lock_report(item_id)
                     if not report:
                         abort(404)
                     if report["userID"] != user_id:
                         abort(403)
-                    count = one(
-                        "SELECT COUNT(*) AS n FROM images WHERE itemID=?", (item_id,)
-                    )["n"]
+                    count = queries.image_count(item_id)
                     if count + len(prepared) > 5:
                         raise ValueError(
                             "A report can contain at most five images; remove an existing image first."
                         )
-                    run(
-                        "UPDATE item_report SET title=?,description=?,reportDate=?,locationID=? WHERE itemID=? AND userID=?",
-                        (
-                            values["title"],
-                            values["description"],
-                            values["reportDate"],
-                            values["locationID"],
-                            item_id,
-                            user_id,
-                        ),
-                    )
-                    run("DELETE FROM belongsTo WHERE itemID=?", (item_id,))
+                    queries.update(item_id, user_id, values)
                 else:
-                    item_id = run(
-                        "INSERT INTO item_report(title,description,reportDate,userID,locationID) VALUES (?,?,?,?,?)",
-                        (
-                            values["title"],
-                            values["description"],
-                            values["reportDate"],
-                            user_id,
-                            values["locationID"],
-                        ),
-                    )[0]
-                for category_id in values["categoryIDs"]:
-                    run(
-                        "INSERT INTO belongsTo(itemID,categoryID) VALUES (?,?)",
-                        (item_id, category_id),
-                    )
+                    item_id = queries.create(values, user_id)
+                queries.replace_categories(item_id, values["categoryIDs"])
                 for filename in prepared:
                     target = Path(current_app.config["UPLOAD_FOLDER"]) / filename
                     Path(staging, filename).replace(target)
                     moved.append("/uploads/" + filename)
-                    run(
-                        "INSERT INTO images(imageURL,itemID) VALUES (?,?)",
-                        ("/uploads/" + filename, item_id),
-                    )
+                    queries.add_image(item_id, "/uploads/" + filename)
         except Exception:
             remove_files(moved)
             raise
@@ -175,27 +145,25 @@ def save(values, files, user_id, item_id=None):
 
 def delete_report(item_id, user_id):
     with transaction():
-        report = lock_report(item_id)
+        report = queries.lock_report(item_id)
         if not report:
             abort(404)
         if report["userID"] != user_id:
             abort(403)
-        images = all_rows("SELECT imageURL FROM images WHERE itemID=?", (item_id,))
-        run("DELETE FROM item_report WHERE itemID=? AND userID=?", (item_id, user_id))
+        images = queries.images_for_report(item_id)
+        queries.delete_report(item_id, user_id)
     remove_files([i["imageURL"] for i in images])
 
 
 def delete_image(item_id, image_id, user_id):
     with transaction():
-        report = lock_report(item_id)
+        report = queries.lock_report(item_id)
         if not report:
             abort(404)
         if report["userID"] != user_id:
             abort(403)
-        image = one(
-            "SELECT * FROM images WHERE imageID=? AND itemID=?", (image_id, item_id)
-        )
+        image = queries.get_image(item_id, image_id)
         if not image:
             abort(404)
-        run("DELETE FROM images WHERE imageID=? AND itemID=?", (image_id, item_id))
+        queries.delete_image(item_id, image_id)
     remove_files([image["imageURL"]])

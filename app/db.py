@@ -98,11 +98,6 @@ def transaction():
         raise
 
 
-def lock_report(item_id):
-    suffix = " FOR UPDATE" if current_app.config["DATABASE_MODE"] == "mysql" else ""
-    return one("SELECT * FROM item_report WHERE itemID = ?" + suffix, (item_id,))
-
-
 def close_db(_error=None):
     conn = g.pop("db", None)
     if conn is not None:

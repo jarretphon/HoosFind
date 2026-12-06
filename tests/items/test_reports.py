@@ -186,16 +186,12 @@ def test_pagination_and_image_limit(client, app):
 
 
 def test_failure_after_moving_file_rolls_back(client, app, monkeypatch):
-    import app.items.services as services
+    from app.items import queries
 
-    original = services.run
+    def fail_image_insert(item_id, image_url):
+        raise RuntimeError("Simulated persistence failure")
 
-    def fail_image_insert(sql, params=()):
-        if sql.startswith("INSERT INTO images"):
-            raise RuntimeError("Simulated persistence failure")
-        return original(sql, params)
-
-    monkeypatch.setattr(services, "run", fail_image_insert)
+    monkeypatch.setattr(queries, "add_image", fail_image_insert)
     login(client)
     import pytest
 

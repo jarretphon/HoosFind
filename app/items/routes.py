@@ -4,17 +4,8 @@ from datetime import date
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from . import bp, queries, services
-from ..db import one
+from ..claims import queries as claim_queries
 from ..security import login_required, safe_next
-
-
-def get_report(item_id, owner=False):
-    report = queries.get(item_id)
-    if report is None:
-        abort(404,"This report no longer exists.")
-    if owner and report["userID"] != g.user["userID"]:
-        abort(403,"Only the report creator can perform this action.")
-    return report
 
 
 @bp.get("/")
@@ -47,8 +38,8 @@ def index():
 
 @bp.get("/<int:item_id>")
 def detail(item_id):
-    report = get_report(item_id)
-    claim = one("SELECT * FROM claim WHERE itemID=? AND userID=?",(item_id,g.user["userID"])) if g.user else None
+    report = services.get_report(item_id)
+    claim = claim_queries.for_user_report(item_id, g.user["userID"]) if g.user else None
     return render_template("items/detail.html",report=report,my_claim=claim,
                            back_url=safe_next(request.args.get("back"),"items.index"))
 
@@ -81,7 +72,7 @@ def create():
 @bp.route("/<int:item_id>/edit",methods=["GET","POST"])
 @login_required
 def edit(item_id):
-    report = get_report(item_id,owner=True)
+    report = services.get_report(item_id, owner_id=g.user["userID"])
     if request.method == "POST":
         try:
             values = services.validate(request.form)
@@ -96,7 +87,7 @@ def edit(item_id):
 @bp.route("/<int:item_id>/delete",methods=["GET","POST"])
 @login_required
 def delete(item_id):
-    report = get_report(item_id,owner=True)
+    report = services.get_report(item_id, owner_id=g.user["userID"])
     if request.method == "POST":
         if request.form.get("confirm") != "delete":
             abort(400,"Confirm deletion before continuing.")

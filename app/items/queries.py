@@ -1,5 +1,7 @@
-"""Report retrieval without row multiplication from image/category joins."""
-from ..db import all_rows, one
+"""Parameterized report SQL; transaction boundaries belong to services."""
+from flask import current_app
+
+from ..db import all_rows, one, run
 
 MATCHED = "EXISTS (SELECT 1 FROM claim ac WHERE ac.itemID=r.itemID AND ac.claimStatus='ACCEPTED')"
 BASE = """SELECT r.*, u.name AS reporterName, l.locationName,
@@ -38,6 +40,80 @@ def enrich(reports):
 def get(item_id):
     rows = enrich(all_rows(BASE+" WHERE r.itemID=?",(item_id,)))
     return rows[0] if rows else None
+
+
+def lock_report(item_id):
+    """Lock the report inside a service transaction before related writes."""
+    suffix = " FOR UPDATE" if current_app.config["DATABASE_MODE"] == "mysql" else ""
+    return one("SELECT * FROM item_report WHERE itemID = ?" + suffix, (item_id,))
+
+
+def location_exists(location_id):
+    return one("SELECT locationID FROM location WHERE locationID=?", (location_id,)) is not None
+
+
+def existing_categories(category_ids):
+    if not category_ids:
+        return []
+    marks = ",".join("?" for _ in category_ids)
+    return all_rows(
+        f"SELECT categoryID FROM category WHERE categoryID IN ({marks})", category_ids
+    )
+
+
+def location_subtype_count(location_id):
+    return one(
+        "SELECT (SELECT COUNT(*) FROM building WHERE locationID=?) "
+        "+ (SELECT COUNT(*) FROM outdoors WHERE locationID=?) AS n",
+        (location_id, location_id),
+    )["n"]
+
+
+def create(values, user_id):
+    return run(
+        "INSERT INTO item_report(title,description,reportDate,userID,locationID) "
+        "VALUES (?,?,?,?,?)",
+        (values["title"], values["description"], values["reportDate"], user_id, values["locationID"]),
+    )[0]
+
+
+def update(item_id, user_id, values):
+    run(
+        "UPDATE item_report SET title=?,description=?,reportDate=?,locationID=? "
+        "WHERE itemID=? AND userID=?",
+        (values["title"], values["description"], values["reportDate"], values["locationID"], item_id, user_id),
+    )
+
+
+def replace_categories(item_id, category_ids):
+    """Replace associations within the caller's report-save transaction."""
+    run("DELETE FROM belongsTo WHERE itemID=?", (item_id,))
+    for category_id in category_ids:
+        run("INSERT INTO belongsTo(itemID,categoryID) VALUES (?,?)", (item_id, category_id))
+
+
+def images_for_report(item_id):
+    return all_rows("SELECT * FROM images WHERE itemID=? ORDER BY uploadedAt,imageID", (item_id,))
+
+
+def image_count(item_id):
+    return one("SELECT COUNT(*) AS n FROM images WHERE itemID=?", (item_id,))["n"]
+
+
+def get_image(item_id, image_id):
+    return one("SELECT * FROM images WHERE imageID=? AND itemID=?", (image_id, item_id))
+
+
+def add_image(item_id, image_url):
+    run("INSERT INTO images(imageURL,itemID) VALUES (?,?)", (image_url, item_id))
+
+
+def delete_report(item_id, user_id):
+    run("DELETE FROM item_report WHERE itemID=? AND userID=?", (item_id, user_id))
+
+
+def delete_image(item_id, image_id):
+    run("DELETE FROM images WHERE imageID=? AND itemID=?", (image_id, item_id))
 
 
 def listing(filters, page):

@@ -1,6 +1,7 @@
 from app.db import all_rows, one
 from conftest import login, post
 from werkzeug.security import check_password_hash
+import pytest
 
 
 def test_register_and_private_password_hash(client, app):
@@ -119,6 +120,34 @@ def test_csrf_and_invalid_sessions(client):
     with client.session_transaction() as session:
         session["user_id"] = 999999
     assert client.get("/dashboard/").status_code == 302
+
+
+def test_profile_save_rolls_back_name_and_phones_on_failure(client, app, monkeypatch):
+    from app.auth import queries
+
+    login(client)
+    with app.app_context():
+        original_name = queries.by_id(1)["name"]
+        original_phones = queries.phones(1)
+
+    add_phone = queries.add_phone
+
+    def fail_second_phone(user_id, phone_number):
+        if phone_number == "703-555-0102":
+            raise RuntimeError("Simulated phone persistence failure")
+        add_phone(user_id, phone_number)
+
+    monkeypatch.setattr(queries, "add_phone", fail_second_phone)
+    with pytest.raises(RuntimeError):
+        post(
+            client,
+            "/auth/profile",
+            {"name": "Unsaved name", "phones": "434-555-0101\n703-555-0102"},
+        )
+
+    with app.app_context():
+        assert queries.by_id(1)["name"] == original_name
+        assert queries.phones(1) == original_phones
 
 
 def test_malformed_next_redirect_stays_local(client):

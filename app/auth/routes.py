@@ -3,11 +3,10 @@
 import re
 
 from flask import flash, g, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
-from ..db import INTEGRITY_ERRORS, run, transaction
 from ..security import login_required, safe_next, text_field
-from . import bp, queries
+from . import bp, queries, services
 
 
 def account_page(error=None, code=200):
@@ -38,11 +37,10 @@ def register():
             raise ValueError("Password must contain 8–128 characters.")
         if password != request.form.get("confirm_password"):
             raise ValueError("The passwords do not match.")
-        with transaction():
-            user_id = queries.create(name, email, generate_password_hash(password))
+        user_id = services.register(name, email, password)
     except ValueError as exc:
         return account_page(str(exc), 400)
-    except INTEGRITY_ERRORS:
+    except services.EmailAlreadyRegistered:
         return account_page("An account with that email already exists.", 409)
     next_url = safe_next(request.form.get("next"))
     session.clear()
@@ -98,17 +96,7 @@ def profile():
                 for p in phone_numbers
             ):
                 raise ValueError("Use valid phone numbers of at most 25 characters.")
-            with transaction():
-                run(
-                    "UPDATE user_account SET name = ? WHERE userID = ?",
-                    (name, g.user["userID"]),
-                )
-                run("DELETE FROM user_phone WHERE userID = ?", (g.user["userID"],))
-                for phone in phone_numbers:
-                    run(
-                        "INSERT INTO user_phone(userID,phoneNumber) VALUES (?,?)",
-                        (g.user["userID"], phone),
-                    )
+            services.update_profile(g.user["userID"], name, phone_numbers)
             flash("Profile saved.", "success")
             return redirect(url_for("auth.profile"))
         except ValueError as exc:

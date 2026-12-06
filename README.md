@@ -153,7 +153,7 @@ app/
   __init__.py, config.py       Factory, environment configuration, error pages
   db.py, security.py          SQL adapter, CLI, transactions, sessions, CSRF
   seed.py                     Shared transactional synthetic-data generator
-  auth/                       Account/profile routes and queries
+  auth/                       Account/profile routes, queries, transaction services
   items/                      Reports/search routes, queries, upload services
   claims/                     Private claims, decisions, transactions
   dashboard/                  Personal summaries and tabs
@@ -173,6 +173,24 @@ tests/                        Shared database and feature behavior tests
 successful submissions redirect. Both database modes use the same controllers,
 validation, services, and templates, with database-specific SQL isolated at
 connection/schema and claim-decision boundaries. There is no frontend build step.
+
+### Where application logic belongs
+
+| Module | Responsibility |
+| --- | --- |
+| `routes.py` | Read and validate request inputs; handle sessions, templates, flashes, redirects, and HTTP responses |
+| `queries.py` | Own feature SQL and procedure calls; bind parameters and return database results; do not commit or decide permissions |
+| `services.py` | Apply business rules and coordinate transactions, row locking, and file cleanup through query functions |
+| `db.py` | Provide connections, SQL execution, transactions, and database setup commands |
+
+For example, saving a profile calls `auth.services.update_profile`, which wraps
+the name update and phone replacement query functions in one transaction. If any
+phone insert fails, both the name and phone changes roll back. Shared session
+lookup uses `auth.queries.by_id`, and report/claim screens reuse the same claim
+lookup instead of duplicating SQL in their routes. The MySQL decision procedure
+owns its own transaction; its query wrapper must not be called inside another.
+Database initialization and the development seeder remain database utilities
+with their own SQL, outside the application feature layers.
 
 ## Tests
 
