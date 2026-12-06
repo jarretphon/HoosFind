@@ -1,0 +1,4 @@
+-- Implement after selecting the database engine and finalizing the ER diagram.
+-- Proposed tables: users, categories, items, claims.
+-- Include primary/foreign keys, unique user emails, status constraints, and indexes.
+-- See README.md for relationships and unresolved lifecycle/deletion decisions.

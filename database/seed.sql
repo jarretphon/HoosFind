@@ -1,0 +1,4 @@
+-- Development-only synthetic dataset; no INSERT statements implemented yet.
+-- Target: approximately 10 users, 25 lost/found reports, and 5 categories.
+-- Insert users and categories before items, then claims.
+-- Generate password hashes with the application, never store plain passwords.
