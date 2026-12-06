@@ -1,4 +1,122 @@
--- Implement after selecting the database engine and finalizing the ER diagram.
--- Proposed tables: users, categories, items, claims.
--- Include primary/foreign keys, unique user emails, status constraints, and indexes.
--- See README.md for relationships and unresolved lifecycle/deletion decisions.
+-- MySQL 8.4 / InnoDB. Run only against an empty database with init-db.
+-- Milestone 2 names and foreign-key policies are preserved.
+CREATE TABLE user_account (
+ userID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(100) NOT NULL,
+ email VARCHAR(254) NOT NULL UNIQUE,
+ passwordHash VARCHAR(255) NOT NULL,
+ accountCreationDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+CREATE TABLE user_phone (
+ userID INT UNSIGNED NOT NULL,
+ phoneNumber VARCHAR(25) NOT NULL,
+ PRIMARY KEY(userID, phoneNumber),
+ FOREIGN KEY(userID) REFERENCES user_account(userID) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE category (
+ categoryID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ categoryName VARCHAR(60) NOT NULL UNIQUE
+) ENGINE=InnoDB;
+CREATE TABLE location (
+ locationID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ locationName VARCHAR(150) NOT NULL
+) ENGINE=InnoDB;
+CREATE TABLE building (
+ locationID INT UNSIGNED PRIMARY KEY,
+ block VARCHAR(80) NOT NULL,
+ floor VARCHAR(30),
+ roomNumber VARCHAR(30),
+ FOREIGN KEY(locationID) REFERENCES location(locationID) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE outdoors (
+ locationID INT UNSIGNED PRIMARY KEY,
+ closestLandmark VARCHAR(150),
+ area VARCHAR(150) NOT NULL,
+ FOREIGN KEY(locationID) REFERENCES location(locationID) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE item_report (
+ itemID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ title VARCHAR(150) NOT NULL,
+ description TEXT NOT NULL,
+ reportDate DATE NOT NULL,
+ userID INT UNSIGNED NOT NULL,
+ locationID INT UNSIGNED NOT NULL,
+ CONSTRAINT chk_item_title CHECK (TRIM(title) <> ''),
+ FOREIGN KEY(userID) REFERENCES user_account(userID) ON DELETE RESTRICT ON UPDATE CASCADE,
+ FOREIGN KEY(locationID) REFERENCES location(locationID) ON DELETE RESTRICT ON UPDATE CASCADE,
+ INDEX report_date(reportDate, itemID),
+ INDEX report_creator(userID)
+) ENGINE=InnoDB;
+CREATE TABLE images (
+ imageID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ imageURL VARCHAR(2048) NOT NULL,
+ uploadedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ itemID INT UNSIGNED NOT NULL,
+ FOREIGN KEY(itemID) REFERENCES item_report(itemID) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE belongsTo (
+ itemID INT UNSIGNED NOT NULL,
+ categoryID INT UNSIGNED NOT NULL,
+ PRIMARY KEY(itemID, categoryID),
+ FOREIGN KEY(itemID) REFERENCES item_report(itemID) ON DELETE CASCADE ON UPDATE CASCADE,
+ FOREIGN KEY(categoryID) REFERENCES category(categoryID) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE claim (
+ claimID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ message VARCHAR(1000) NOT NULL,
+ claimDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ claimStatus ENUM('PENDING','ACCEPTED','REJECTED') NOT NULL DEFAULT 'PENDING',
+ userID INT UNSIGNED NOT NULL,
+ itemID INT UNSIGNED NOT NULL,
+ acceptedItemID INT UNSIGNED GENERATED ALWAYS AS (CASE WHEN claimStatus='ACCEPTED' THEN itemID ELSE NULL END) STORED,
+ UNIQUE KEY one_accepted_per_report(acceptedItemID),
+ UNIQUE KEY one_claim_per_user(userID, itemID),
+ INDEX claim_report_status(itemID, claimStatus),
+ FOREIGN KEY(userID) REFERENCES user_account(userID) ON DELETE RESTRICT ON UPDATE CASCADE,
+ FOREIGN KEY(itemID) REFERENCES item_report(itemID) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+DELIMITER $$
+CREATE PROCEDURE decide_claim (
+ IN p_status VARCHAR(10), IN p_claimID INT UNSIGNED, IN p_ownerID INT UNSIGNED
+)
+SQL SECURITY INVOKER
+BEGIN
+ DECLARE v_itemID INT UNSIGNED DEFAULT NULL;
+ DECLARE v_ownerID INT UNSIGNED DEFAULT NULL;
+ DECLARE v_status VARCHAR(10) DEFAULT NULL;
+ DECLARE v_accepted INT DEFAULT 0;
+ DECLARE EXIT HANDLER FOR SQLEXCEPTION
+ BEGIN
+  ROLLBACK;
+  RESIGNAL;
+ END;
+ IF p_status IS NULL OR p_status NOT IN ('ACCEPTED','REJECTED') THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='INVALID_DECISION';
+ END IF;
+ SELECT itemID INTO v_itemID FROM claim WHERE claimID=p_claimID;
+ IF v_itemID IS NULL THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='NOT_FOUND';
+ END IF;
+ START TRANSACTION;
+ SELECT userID INTO v_ownerID FROM item_report WHERE itemID=v_itemID FOR UPDATE;
+ IF v_ownerID IS NULL THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='NOT_FOUND';
+ END IF;
+ IF p_ownerID IS NULL OR v_ownerID <> p_ownerID THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='FORBIDDEN';
+ END IF;
+ SELECT claimStatus INTO v_status FROM claim WHERE claimID=p_claimID FOR UPDATE;
+ IF v_status IS NULL OR v_status <> 'PENDING' THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='CONFLICT';
+ END IF;
+ SELECT COUNT(*) INTO v_accepted FROM claim WHERE itemID=v_itemID AND claimStatus='ACCEPTED';
+ IF p_status='ACCEPTED' AND v_accepted > 0 THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='CONFLICT';
+ END IF;
+ UPDATE claim SET claimStatus=p_status WHERE claimID=p_claimID;
+ IF p_status='ACCEPTED' THEN
+  UPDATE claim SET claimStatus='REJECTED' WHERE itemID=v_itemID AND claimStatus='PENDING';
+ END IF;
+ COMMIT;
+END$$
+DELIMITER ;

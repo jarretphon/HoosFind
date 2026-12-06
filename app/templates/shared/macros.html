@@ -1,0 +1,23 @@
+{% macro csrf() -%}<input
+  type="hidden"
+  name="csrf_token"
+  value="{{ csrf_token() }}"
+/>{%- endmacro %} {% macro badge(status) -%}<span
+  class="badge {{ status|lower }}"
+  >{{ status|title }}</span
+>{%- endmacro %} {% macro report_status(report) -%}{{ badge('Matched' if
+report.matched else 'Open') }}{%- endmacro %} {% macro photo(report,
+class_name='') -%} {% if report.images %}<img
+  class="{{ class_name }} report-photo"
+  src="{{ report.images[0].imageURL }}"
+  alt="{{ report.title }}"
+  loading="lazy"
+/>{% else %}
+<div
+  class="photo-placeholder {{ class_name }}"
+  role="img"
+  aria-label="No photo available"
+>
+  No photo available
+</div>
+{% endif %} {%- endmacro %}

@@ -1,0 +1,41 @@
+{% extends 'base.html' %}{% from 'shared/macros.html' import csrf %} {% block
+content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">YOUR ACCOUNT</p>
+    <h1>Profile settings</h1>
+    <p>Manage your name and contact numbers.</p>
+  </div>
+</div>
+<section class="panel narrow">
+  <form method="post" class="stack">
+    {{ csrf() }} <label for="name">Full name</label
+    ><input
+      name="name"
+      id="name"
+      value="{{ name }}"
+      maxlength="100"
+      autocomplete="name"
+      required
+    />
+    <label for="email">UVA email</label
+    ><input id="email" type="email" value="{{ g.user.email }}" disabled /><small
+      >Email changes are unavailable in this version.</small
+    >
+    <label for="phones"
+      >Phone numbers <span class="muted">(optional)</span></label
+    ><textarea id="phones" name="phones" rows="5" aria-describedby="phone-help">
+{{ phones }}</textarea
+    ><small id="phone-help"
+      >One number per line, up to 10. Your contact information is not shown on
+      public reports.</small
+    >
+    <div class="actions">
+      <button class="button primary">Save profile</button
+      ><a class="button outline" href="{{ url_for('dashboard.index') }}"
+        >Back to dashboard</a
+      >
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends 'base.html' %}{% from 'shared/macros.html' import csrf %} {% block
+title %}Your account · HoosFind{% endblock %} {% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">YOUR CAMPUS, CONNECTED</p>
+    <h1>A familiar place to find what’s yours.</h1>
+    <p>
+      Sign in to report found items, submit claims, and keep track of your
+      activity.
+    </p>
+  </div>
+</div>
+<div class="account-grid">
+  <section class="panel">
+    <h2>Welcome back</h2>
+    <p class="muted">Pick up where you left off.</p>
+    <form method="post" action="{{ url_for('auth.login') }}" class="stack">
+      {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}" />
+      <label for="login-email">UVA email</label
+      ><input
+        id="login-email"
+        name="email"
+        type="email"
+        autocomplete="username"
+        maxlength="254"
+        placeholder="you@virginia.edu"
+        required
+        value="{{ form.get('email','') if request.endpoint == 'auth.login' else '' }}"
+      />
+      <label for="login-password">Password</label
+      ><input
+        id="login-password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        maxlength="128"
+        required
+      />
+      <button class="button primary">Log in</button>
+    </form>
+  </section>
+  <section class="panel soft">
+    <h2>New to HoosFind?</h2>
+    <p class="muted">Create an account with your UVA email.</p>
+    <form method="post" action="{{ url_for('auth.register') }}" class="stack">
+      {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}" />
+      <label for="register-name">Full name</label
+      ><input
+        id="register-name"
+        name="name"
+        autocomplete="name"
+        maxlength="100"
+        required
+        value="{{ form.get('name','') if request.endpoint == 'auth.register' else '' }}"
+      />
+      <label for="register-email">UVA email</label
+      ><input
+        id="register-email"
+        name="email"
+        type="email"
+        autocomplete="username"
+        maxlength="254"
+        placeholder="you@virginia.edu"
+        required
+        value="{{ form.get('email','') if request.endpoint == 'auth.register' else '' }}"
+      />
+      <label for="register-password">Create a password</label
+      ><input
+        id="register-password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        minlength="8"
+        maxlength="128"
+        aria-describedby="password-help"
+        required
+      /><small id="password-help">Use 8–128 characters.</small>
+      <label for="confirm-password">Confirm password</label
+      ><input
+        id="confirm-password"
+        name="confirm_password"
+        type="password"
+        autocomplete="new-password"
+        minlength="8"
+        maxlength="128"
+        required
+      />
+      <button class="button navy">Create account</button>
+    </form>
+  </section>
+</div>
+{% if demo_mode %}
+<details class="panel demo-accounts">
+  <summary>Try the demo with different accounts</summary>
+  <p>All sample accounts use <code>HoosFind2026!</code></p>
+  <ul>
+    <li><strong>alex@virginia.edu</strong> — report creator and claimant</li>
+    <li><strong>maya@virginia.edu</strong> — pending claim on Alex’s laptop</li>
+    <li>
+      <strong>jordan@virginia.edu</strong> — competing claim on the same laptop
+    </li>
+    <li><strong>casey@virginia.edu</strong> — no reports or claims yet</li>
+  </ul>
+  <p>
+    Log out to switch accounts. Your edits persist until you reset the demo.
+  </p>
+</details>
+{% endif %} {% endblock %}

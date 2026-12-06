@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Database unavailable · HoosFind</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+  </head>
+  <body>
+    <main class="container">
+      <section class="panel narrow">
+        <p class="eyebrow">HOOSFIND · 503</p>
+        <h1>The database isn’t ready.</h1>
+        <p>
+          For the local demo, run <code>flask --app app init-db</code> and
+          <code>flask --app app seed-db</code> from your activated environment.
+        </p>
+        <p>
+          For MySQL mode, check that the server is running, connection settings
+          are correct, and the schema has been initialized.
+        </p>
+        <a class="button navy" href="/items/">Try again</a>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<section class="panel narrow">
+  <p class="eyebrow">{{ code }}</p>
+  <h1>
+    {{ 'File too large' if code == 413 else 'We couldn’t complete that request.'
+    }}
+  </h1>
+  <p>
+    {{ 'Keep the total request under 30 MB, with each image no larger than 5
+    MB.' if code == 413 else message }}
+  </p>
+  <a class="button navy" href="{{ url_for('items.index') }}">Browse reports</a>
+</section>
+{% endblock %}

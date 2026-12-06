@@ -1,0 +1,59 @@
+{% extends 'base.html' %}{% from 'shared/macros.html' import
+csrf,badge,report_status %} {% block content %}<a
+  class="back-link"
+  href="{{ url_for('items.detail',item_id=report.itemID) }}"
+  >← Back to report</a
+>
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">OWNERSHIP REVIEW</p>
+    <h1>Claims for {{ report.title }}</h1>
+    <p>Compare identifying details before confirming a match.</p>
+  </div>
+  {{ report_status(report) }}
+</div>
+{% if not claims %}
+<section class="panel empty">
+  <h2>No claims yet</h2>
+  <p>Ownership requests will appear here when someone recognizes this item.</p>
+</section>
+{% endif %} {% for claim in claims %}
+<article class="panel claim-card">
+  <div class="results-heading">
+    <div>
+      <h2>{{ claim.claimantName }}</h2>
+      <small>Submitted {{ claim.claimDate }}</small>
+    </div>
+    {{ badge(claim.claimStatus) }}
+  </div>
+  <p class="preserve">{{ claim.message }}</p>
+  {% if claim.claimStatus == 'PENDING' %}
+  <form
+    method="post"
+    action="{{ url_for('claims.decision',claim_id=claim.claimID) }}"
+  >
+    {{ csrf() }}
+    <div class="actions">
+      {% if not report.matched %}<button
+        class="button primary"
+        name="decision"
+        value="ACCEPTED"
+      >
+        Accept claim</button
+      >{% endif %}<button
+        class="button outline"
+        name="decision"
+        value="REJECTED"
+      >
+        Reject claim
+      </button>
+    </div>
+  </form>
+  {% endif %}
+</article>
+{% endfor %}
+<p class="muted">
+  Accepting one claim rejects other pending claims and marks this report
+  Matched. Decisions are final.
+</p>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% from 'shared/macros.html' import photo,report_status %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">LOST SOMETHING? START HERE.</p><h1>Found on Grounds.</h1><p>Browse items found around campus. Something look familiar?</p></div><a class="button primary" href="{{ url_for('items.create') }}">+ Report a found item</a></div>
+<form class="panel filters" method="get" action="{{ url_for('items.index') }}" role="search">
+<label for="search">Search reports</label><div class="search-row"><input id="search" name="q" maxlength="200" value="{{ filters.q }}" placeholder="Search by item name or description…"><button class="button navy">Search</button><a class="button outline" href="{{ url_for('items.index') }}">Clear</a></div>
+<div class="filter-grid">
+<div><label for="category">Category</label><select id="category" name="category_id"><option value="">All categories</option>{% for c in categories %}<option value="{{ c.categoryID }}" {% if filters.category_id == c.categoryID|string %}selected{% endif %}>{{ c.categoryName }}</option>{% endfor %}</select></div>
+<div><label for="location">Location</label><select id="location" name="location_id"><option value="">All locations</option>{% for l in locations %}<option value="{{ l.locationID }}" {% if filters.location_id == l.locationID|string %}selected{% endif %}>{{ l.locationName }}</option>{% endfor %}</select></div>
+<div><label for="status">Status</label><select id="status" name="status"><option value="">All statuses</option><option value="open" {% if filters.status == 'open' %}selected{% endif %}>Open</option><option value="matched" {% if filters.status == 'matched' %}selected{% endif %}>Matched</option></select></div>
+<div><label for="sort">Sort by</label><select id="sort" name="sort"><option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest first</option><option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest first</option></select></div>
+<div><label for="from">Found from</label><input id="from" name="date_from" type="date" value="{{ filters.date_from }}"></div><div><label for="to">Found through</label><input id="to" name="date_to" type="date" value="{{ filters.date_to }}"></div>
+</div><small>Choose filters, then select Search to apply them.</small></form>
+<div class="results-heading"><h2>{{ total }} matching report{{ '' if total == 1 else 's' }}</h2><span class="muted">Page {{ page }} of {{ pages }}</span></div>
+<section class="report-list" aria-label="Found item reports">
+{% for report in reports %}<article class="report-row">{{ photo(report,'thumbnail') }}<div class="report-copy"><a class="report-title" href="{{ url_for('items.detail',item_id=report.itemID,back=results_url) }}">{{ report.title }}</a><p class="truncate">{{ report.description }}</p><div class="tag-row">{% for c in report.categories %}<span class="category-tag">{{ c.categoryName }}</span>{% endfor %}</div></div><div class="report-meta">{{ report_status(report) }}<span>{{ report.locationName }}</span><time>{{ report.reportDate }}</time></div><a class="button outline small" href="{{ url_for('items.detail',item_id=report.itemID,back=results_url) }}">View details<span class="sr-only"> for {{ report.title }}</span></a></article>
+{% else %}<div class="empty"><span class="empty-icon">⌕</span><h2>No reports found</h2><p>Try another keyword or clear some filters.</p><a class="button outline" href="{{ url_for('items.index') }}">Clear filters</a></div>{% endfor %}
+</section>
+{% if pages>1 %}<nav class="pagination" aria-label="Report pages">{% if page>1 %}<a class="button outline" href="{{ page_url(page-1) }}">← Previous</a>{% endif %}<span>Page {{ page }} of {{ pages }}</span>{% if page<pages %}<a class="button outline" href="{{ page_url(page+1) }}">Next →</a>{% endif %}</nav>{% endif %}
+{% endblock %}

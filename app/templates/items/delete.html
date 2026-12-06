@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% from 'shared/macros.html' import csrf %} {% block
+content %}
+<section class="panel narrow delete-panel">
+  <p class="eyebrow">DELETE CONFIRMATION</p>
+  <h1>Delete this report?</h1>
+  <h2>{{ report.title }}</h2>
+  <p>
+    Report #{{ report.itemID }} will be permanently removed, along with its
+    photos and all submitted claims. This cannot be undone.
+  </p>
+  <form method="post">
+    {{ csrf() }}
+    <div class="actions">
+      <button class="button danger" name="confirm" value="delete">
+        Yes, delete report</button
+      ><a
+        class="button outline"
+        href="{{ url_for('items.detail',item_id=report.itemID) }}"
+        >Keep report</a
+      >
+    </div>
+  </form>
+</section>
+{% endblock %}
