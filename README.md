@@ -10,7 +10,7 @@ Install and start Docker Desktop, or install Docker Engine with the Compose v2 p
 docker compose up --build -d --wait
 ```
 
-Open [HoosFind](http://localhost:8000). The first start creates the MySQL 8.4 database, loads 25 synthetic reports, and grants Flask the privileges it needs. The app waits for MySQL to finish initializing. The database, uploaded photos, and generated session signing key survive restarts.
+Open [HoosFind](http://localhost:8000). The first start creates the MySQL 8.4 database, loads 25 synthetic reports, grants Flask the privileges it needs, and creates a developer sandbox with four developer accounts. The app waits for MySQL to finish initializing. The database, uploaded photos, and generated session signing key survive restarts.
 
 | Demo account | Use |
 | --- | --- |
@@ -33,6 +33,27 @@ To start over **and erase this Compose project's reports, accounts, and uploads*
 
 For a two-device demo on a trusted local network, set `HOOSFIND_BIND=0.0.0.0` in `.env`, recreate the containers with the startup command, and use the host Mac's LAN address with the app port. Keep the MySQL port inside the Compose network. The default setup uses HTTP for a local demo.
 
+## Developer database accounts
+
+The accounts `dev_yicong`, `dev_shivam`, `dev_jarret`, and `dev_griffin` are MySQL logins, not HoosFind logins, so they cannot be used on the app's sign-in page. They have the role: `hoosfind_dev_role`, which gives full control of the `hoosfind_dev` sandbox database and read-only access to the `category`, `location`, `building`, `outdoors`, `item_report`, `images`, and `belongsTo`tables in `hoosfind`. They have no access to `user_account`, `user_phone`, or `claim`.
+
+The developer accounts are created for `localhost` inside the database container, so to connect with the dev_yicong account, do:
+
+```sh 
+docker compose exec -e MYSQL_PWD=yicong_password_placeholder db mysql -udev_yicong```
+
+Their passwords are placeholders set in the privileges.sql file. These should be changed to the developer's preference outside of a demo.
+
+## Checking privileges
+
+The setup account is `root`. Its password defaults to `hoosfind-local-setup` and can be set with `HOOSFIND_ROOT_PASSWORD`. The app's runtime account is `hoosfind_app`, with a default password of `hoosfind-local-app` that can be set with `HOOSFIND_DB_PASSWORD`. To inspect the grants:
+
+```sh
+docker compose exec -e MYSQL_PWD=hoosfind-local-setup db mysql -uroot -e "SHOW GRANTS FOR 'hoosfind_app'@'%'; SHOW GRANTS FOR 'hoosfind_dev_role';"
+```
+
+If `schema.sql` or `privileges.sql` are changed run `docker compose down -v` before starting again.
+
 ## Database and security
 
 - [Schema and routines](database/schema.sql) uses all ten normalized Milestone 2 tables. Reports store their creator, lost/found type, and item status. Claims independently track their decision status. Categories are many-to-many, photos and phone numbers are one-to-many, and the seeded locations have either building or outdoor details.
@@ -41,3 +62,4 @@ For a two-device demo on a trusted local network, set `HOOSFIND_BIND=0.0.0.0` in
 - [Privilege SQL](database/privileges.sql) sets the Flask service account's grants. The setup account creates tables and routines. Flask uses only its runtime account, which can query the project tables, write the fields used by the app, and execute two claim routines. Direct claim mutations and schema changes are outside its grants.
 - Flask stores Werkzeug password hashes, keeps account identity in a signed session, and checks ownership before changing reports or displaying claim evidence. Forms use CSRF tokens, SQL binds user input as parameters, and uploaded images are validated and given generated filenames.
 - Deleting a report also deletes linked categories, photos, and claims. A lost report can be marked returned directly. A found report is marked claimed through acceptance, and the creator can mark it returned after the handoff.
+
