@@ -1,111 +1,104 @@
-"""Account, session, and private profile endpoints."""
-
 import re
+from functools import wraps
 
 from flask import flash, g, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash
+from pymysql.err import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
-from ..security import login_required, safe_next, text_field
-from . import bp, queries, services
+from . import bp, queries
 
 
-def account_page(error=None, code=200):
-    return render_template(
-        "auth/index.html",
-        error=error,
-        form=request.form,
-        next_url=request.values.get("next", ""),
-    ), code
+@bp.before_app_request
+def load_user():
+    user_id = session.get("user_id")
+    g.user = queries.account_by_id(user_id) if user_id is not None else None
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.user is None:
+            flash("Log in to continue.", "info")
+            return redirect(url_for("auth.access"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def sign_in(user_id):
+    session.clear()
+    session["user_id"] = user_id
+    return redirect(url_for("dashboard.index"))
 
 
 @bp.get("/")
-def index():
+def access():
     if g.user:
         return redirect(url_for("dashboard.index"))
-    return account_page()
-
-
-@bp.post("/register")
-def register():
-    try:
-        name = text_field(request.form, "name", "Name", 100)
-        email = text_field(request.form, "email", "Email", 254).lower()
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._%+\-]*@virginia\.edu", email):
-            raise ValueError("Use a valid @virginia.edu email address.")
-        password = request.form.get("password", "")
-        if not 8 <= len(password) <= 128:
-            raise ValueError("Password must contain 8–128 characters.")
-        if password != request.form.get("confirm_password"):
-            raise ValueError("The passwords do not match.")
-        user_id = services.register(name, email, password)
-    except ValueError as exc:
-        return account_page(str(exc), 400)
-    except services.EmailAlreadyRegistered:
-        return account_page("An account with that email already exists.", 409)
-    next_url = safe_next(request.form.get("next"))
-    session.clear()
-    session["user_id"] = user_id
-    flash("Welcome to HoosFind. Your account is ready.", "success")
-    return redirect(next_url)
+    return render_template("auth/access.html")
 
 
 @bp.post("/login")
 def login():
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
-    user = queries.by_email(email) if len(email) <= 254 else None
-    if (
-        not user
-        or len(password) > 128
-        or not check_password_hash(user["passwordHash"], password)
-    ):
-        return account_page("Email or password is incorrect.", 400)
-    next_url = safe_next(request.form.get("next"))
-    session.clear()
-    session["user_id"] = user["userID"]
-    flash("You are signed in.", "success")
-    return redirect(next_url)
+    user = queries.account_by_email(email) if 0 < len(email) <= 254 else None
+    if user and len(password) <= 256 and check_password_hash(user["passwordHash"], password):
+        return sign_in(user["userID"])
+    flash("Check your email and password.", "error")
+    return render_template("auth/access.html", login_email=email), 400
+
+
+@bp.post("/register")
+def register():
+    name = request.form.get("name", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+    confirmation = request.form.get("confirm_password", "")
+
+    error = None
+    if not name or len(name) > 100:
+        error = "Enter a name of up to 100 characters."
+    elif len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        error = "Enter a valid email address."
+    elif not 8 <= len(password) <= 256:
+        error = "Use a password between 8 and 256 characters."
+    elif password != confirmation:
+        error = "The passwords do not match."
+
+    if error is None:
+        try:
+            return sign_in(queries.create_account(name, email, generate_password_hash(password)))
+        except IntegrityError as exc:
+            if exc.args[0] != 1062:
+                raise
+            error = "This email is already registered."
+
+    flash(error, "error")
+    return render_template("auth/access.html", register_name=name, register_email=email), 400
 
 
 @bp.post("/logout")
 def logout():
     session.clear()
-    flash("You have signed out.", "success")
-    return redirect(url_for("items.index"))
+    return redirect(url_for("items.browse"))
 
 
-@bp.route("/profile", methods=["GET", "POST"])
+@bp.route("/account", methods=("GET", "POST"))
 @login_required
-def profile():
-    error = None
-    code = 200
-    if request.method == "POST":
-        name = request.form.get("name", "")
-        phone_text = request.form.get("phones", "")
-        try:
-            name = text_field(request.form, "name", "Name", 100)
-            phone_numbers = [p.strip() for p in phone_text.splitlines() if p.strip()]
-            if len(phone_numbers) > 10:
-                raise ValueError("Use at most 10 phone numbers.")
-            if len(set(phone_numbers)) != len(phone_numbers):
-                raise ValueError("Remove duplicate phone numbers.")
-            if any(
-                len(p) > 25
-                or not re.fullmatch(r"[+0-9() .\-]{3,25}", p)
-                or sum(c.isdigit() for c in p) < 3
-                for p in phone_numbers
-            ):
-                raise ValueError("Use valid phone numbers of at most 25 characters.")
-            services.update_profile(g.user["userID"], name, phone_numbers)
-            flash("Profile saved.", "success")
-            return redirect(url_for("auth.profile"))
-        except ValueError as exc:
-            error, code = str(exc), 400
-    else:
-        name = g.user["name"]
-        phone_text = "\n".join(
-            p["phoneNumber"] for p in queries.phones(g.user["userID"])
-        )
-    return render_template(
-        "auth/profile.html", name=name, phones=phone_text, error=error
-    ), code
+def account():
+    user_id = g.user["userID"]
+    if request.method == "GET":
+        phones = "\n".join(row["phoneNumber"] for row in queries.phone_numbers(user_id))
+        return render_template("auth/account.html", name=g.user["name"], phones=phones)
+
+    name = request.form.get("name", "").strip()
+    phones = request.form.get("phones", "")
+    numbers = list(dict.fromkeys(line.strip() for line in phones.splitlines() if line.strip()))
+    if not name or len(name) > 100 or len(numbers) > 8 or any(len(number) > 25 for number in numbers):
+        flash("Enter a name and up to eight phone numbers, one per line, with up to 25 characters each.", "error")
+        return render_template("auth/account.html", name=name, phones=phones), 400
+
+    queries.update_account(user_id, name, numbers)
+    flash("Account details saved.", "success")
+    return redirect(url_for("auth.account"))

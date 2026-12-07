@@ -1,143 +1,114 @@
-"""Parameterized report SQL; transaction boundaries belong to services."""
-from flask import current_app
+from app.db import fetch_all, fetch_one
 
-from ..db import all_rows, one, run
+LOCATION_DETAILS = """
+    l.locationName, b.block, b.floor, b.roomNumber, o.closestLandmark, o.area
+"""
 
-MATCHED = "EXISTS (SELECT 1 FROM claim ac WHERE ac.itemID=r.itemID AND ac.claimStatus='ACCEPTED')"
-BASE = """SELECT r.*, u.name AS reporterName, l.locationName,
- b.block,b.floor,b.roomNumber,o.closestLandmark,o.area,
- """ + MATCHED + """ AS matched
- FROM item_report r JOIN user_account u ON r.userID=u.userID
- JOIN location l ON r.locationID=l.locationID
- LEFT JOIN building b ON l.locationID=b.locationID
- LEFT JOIN outdoors o ON l.locationID=o.locationID"""
+LOCATION_JOINS = """
+    LEFT JOIN building b ON b.locationID = l.locationID
+    LEFT JOIN outdoors o ON o.locationID = l.locationID
+"""
+
+
+def report_list(filters):
+    conditions = []
+    params = []
+    if filters["q"]:
+        conditions.append("(LOCATE(%s, r.title) > 0 OR LOCATE(%s, r.description) > 0)")
+        params.extend([filters["q"], filters["q"]])
+    if filters["category"]:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM belongsTo bt WHERE bt.itemID = r.itemID AND bt.categoryID = %s)"
+        )
+        params.append(filters["category"])
+    if filters["status"] == "RESOLVED":
+        conditions.append("r.status IN ('CLAIMED', 'RETURNED')")
+    elif filters["status"]:
+        conditions.append("r.status = %s")
+        params.append(filters["status"])
+
+    for key, condition in (
+        ("type", "r.reportType = %s"),
+        ("location", "r.locationID = %s"),
+        ("from", "r.reportDate >= %s"),
+        ("to", "r.reportDate <= %s"),
+    ):
+        if filters[key]:
+            conditions.append(condition)
+            params.append(filters[key])
+
+    where = "WHERE " + " AND ".join(conditions) if conditions else ""
+    order = "ASC" if filters["sort"] == "oldest" else "DESC"
+    return fetch_all(
+        f"""
+        SELECT r.itemID, r.title, r.description, r.reportDate, r.reportType, r.status,
+               {LOCATION_DETAILS},
+               (SELECT imageURL FROM images i WHERE i.itemID = r.itemID
+                ORDER BY i.imageID LIMIT 1) AS thumbnail,
+               (SELECT GROUP_CONCAT(c.categoryName ORDER BY c.categoryName SEPARATOR ', ')
+                FROM belongsTo bt JOIN category c ON c.categoryID = bt.categoryID
+                WHERE bt.itemID = r.itemID) AS categoryNames
+        FROM item_report r
+        JOIN location l ON l.locationID = r.locationID
+        {LOCATION_JOINS}
+        {where}
+        ORDER BY r.reportDate {order}, r.itemID {order}
+        """,
+        params,
+    )
+
+
+def get_report(item_id):
+    return fetch_one(
+        f"""
+        SELECT r.*, u.name AS reporterName, {LOCATION_DETAILS}
+        FROM item_report r
+        JOIN user_account u ON u.userID = r.userID
+        JOIN location l ON l.locationID = r.locationID
+        {LOCATION_JOINS}
+        WHERE r.itemID = %s
+        """,
+        (item_id,),
+    )
 
 
 def categories():
-    return all_rows("SELECT * FROM category ORDER BY categoryName")
+    return fetch_all("SELECT categoryID, categoryName FROM category ORDER BY categoryName")
 
 
 def locations():
-    return all_rows("""SELECT l.*,b.block,b.floor,b.roomNumber,o.closestLandmark,o.area
-        FROM location l LEFT JOIN building b ON l.locationID=b.locationID
-        LEFT JOIN outdoors o ON l.locationID=o.locationID ORDER BY l.locationName""")
+    return fetch_all("SELECT locationID, locationName FROM location ORDER BY locationName")
 
 
-def enrich(reports):
-    if not reports:
-        return reports
-    by_id = {r["itemID"]:r for r in reports}
-    for report in reports:
-        report["categories"],report["images"] = [],[]
-    marks = ",".join("?" for _ in by_id)
-    for category in all_rows(f"SELECT b.itemID,c.* FROM belongsTo b JOIN category c ON b.categoryID=c.categoryID WHERE b.itemID IN ({marks}) ORDER BY c.categoryName",list(by_id)):
-        by_id[category["itemID"]]["categories"].append(category)
-    for image in all_rows(f"SELECT * FROM images WHERE itemID IN ({marks}) ORDER BY uploadedAt,imageID",list(by_id)):
-        by_id[image["itemID"]]["images"].append(image)
-    return reports
-
-
-def get(item_id):
-    rows = enrich(all_rows(BASE+" WHERE r.itemID=?",(item_id,)))
-    return rows[0] if rows else None
-
-
-def lock_report(item_id):
-    """Lock the report inside a service transaction before related writes."""
-    suffix = " FOR UPDATE" if current_app.config["DATABASE_MODE"] == "mysql" else ""
-    return one("SELECT * FROM item_report WHERE itemID = ?" + suffix, (item_id,))
-
-
-def location_exists(location_id):
-    return one("SELECT locationID FROM location WHERE locationID=?", (location_id,)) is not None
-
-
-def existing_categories(category_ids):
-    if not category_ids:
-        return []
-    marks = ",".join("?" for _ in category_ids)
-    return all_rows(
-        f"SELECT categoryID FROM category WHERE categoryID IN ({marks})", category_ids
+def report_categories(item_id):
+    return fetch_all(
+        """
+        SELECT c.categoryID, c.categoryName FROM category c
+        JOIN belongsTo bt ON c.categoryID = bt.categoryID
+        WHERE bt.itemID = %s ORDER BY c.categoryName
+        """,
+        (item_id,),
     )
 
 
-def location_subtype_count(location_id):
-    return one(
-        "SELECT (SELECT COUNT(*) FROM building WHERE locationID=?) "
-        "+ (SELECT COUNT(*) FROM outdoors WHERE locationID=?) AS n",
-        (location_id, location_id),
-    )["n"]
-
-
-def create(values, user_id):
-    return run(
-        "INSERT INTO item_report(title,description,reportDate,userID,locationID) "
-        "VALUES (?,?,?,?,?)",
-        (values["title"], values["description"], values["reportDate"], user_id, values["locationID"]),
-    )[0]
-
-
-def update(item_id, user_id, values):
-    run(
-        "UPDATE item_report SET title=?,description=?,reportDate=?,locationID=? "
-        "WHERE itemID=? AND userID=?",
-        (values["title"], values["description"], values["reportDate"], values["locationID"], item_id, user_id),
+def photos(item_id):
+    return fetch_all(
+        "SELECT imageID, imageURL FROM images WHERE itemID = %s ORDER BY imageID",
+        (item_id,),
     )
 
 
-def replace_categories(item_id, category_ids):
-    """Replace associations within the caller's report-save transaction."""
-    run("DELETE FROM belongsTo WHERE itemID=?", (item_id,))
-    for category_id in category_ids:
-        run("INSERT INTO belongsTo(itemID,categoryID) VALUES (?,?)", (item_id, category_id))
+def lock_owned_report(cursor, item_id, user_id):
+    cursor.execute(
+        "SELECT reportType, status FROM item_report WHERE itemID = %s AND userID = %s FOR UPDATE",
+        (item_id, user_id),
+    )
+    return cursor.fetchone()
 
 
-def images_for_report(item_id):
-    return all_rows("SELECT * FROM images WHERE itemID=? ORDER BY uploadedAt,imageID", (item_id,))
-
-
-def image_count(item_id):
-    return one("SELECT COUNT(*) AS n FROM images WHERE itemID=?", (item_id,))["n"]
-
-
-def get_image(item_id, image_id):
-    return one("SELECT * FROM images WHERE imageID=? AND itemID=?", (image_id, item_id))
-
-
-def add_image(item_id, image_url):
-    run("INSERT INTO images(imageURL,itemID) VALUES (?,?)", (image_url, item_id))
-
-
-def delete_report(item_id, user_id):
-    run("DELETE FROM item_report WHERE itemID=? AND userID=?", (item_id, user_id))
-
-
-def delete_image(item_id, image_id):
-    run("DELETE FROM images WHERE imageID=? AND itemID=?", (image_id, item_id))
-
-
-def listing(filters, page):
-    clauses,params = [],[]
-    if filters["q"]:
-        pattern = "%"+filters["q"].replace("!","!!").replace("%","!%").replace("_","!_")+"%"
-        clauses.append("(r.title LIKE ? ESCAPE '!' OR r.description LIKE ? ESCAPE '!')")
-        params.extend([pattern,pattern])
-    if filters["category_id"]:
-        clauses.append("EXISTS (SELECT 1 FROM belongsTo b WHERE b.itemID=r.itemID AND b.categoryID=?)")
-        params.append(filters["category_id"])
-    if filters["location_id"]:
-        clauses.append("r.locationID=?")
-        params.append(filters["location_id"])
-    for key,op in [("date_from",">="),("date_to","<=")]:
-        if filters[key]:
-            clauses.append(f"r.reportDate {op} ?")
-            params.append(filters[key])
-    if filters["status"]:
-        clauses.append(("NOT " if filters["status"] == "open" else "")+MATCHED)
-    where = " WHERE "+" AND ".join(clauses) if clauses else ""
-    total = one("SELECT COUNT(*) AS n FROM item_report r"+where,params)["n"]
-    pages = max(1,(total+11)//12)
-    page = min(page,pages)
-    direction = "ASC" if filters["sort"] == "oldest" else "DESC"
-    reports = all_rows(BASE+where+f" ORDER BY r.reportDate {direction},r.itemID {direction} LIMIT ? OFFSET ?",params+[12,(page-1)*12])
-    return enrich(reports),total,page,pages
+def replace_categories(cursor, item_id, category_ids):
+    cursor.execute("DELETE FROM belongsTo WHERE itemID = %s", (item_id,))
+    cursor.executemany(
+        "INSERT INTO belongsTo (itemID, categoryID) VALUES (%s, %s)",
+        [(item_id, category_id) for category_id in category_ids],
+    )

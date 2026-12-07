@@ -1,131 +1,66 @@
-{% extends 'base.html' %}{% from 'shared/macros.html' import
-csrf,badge,report_status %} {% block content %}
-<div class="page-heading">
+{% extends 'base.html' %}
+{% from 'shared/report.html' import badge %}
+{% block title %}HoosFind | Dashboard{% endblock %}
+{% block content %}
+<header class="page-heading">
   <div>
-    <p class="eyebrow">YOUR HOOSFIND</p>
-    <h1>Welcome back, {{ g.user.name.split()[0] }}.</h1>
-    <p>Your reports, ownership claims, and next steps — together.</p>
+    <h1>Welcome, {{ g.user.name }}</h1>
+    <p>Manage your reports and track claims.</p>
   </div>
-  <a class="button primary" href="{{ url_for('items.create') }}"
-    >+ New report</a
-  >
-</div>
+  <a class="button primary" href="{{ url_for('items.create') }}">+ New report</a>
+</header>
 <div class="stats">
-  <a href="{{ url_for('dashboard.index',tab='reports') }}"
-    ><span>My open reports</span><strong>{{ counts.open }}</strong></a
-  ><a href="{{ url_for('dashboard.index',tab='submitted') }}"
-    ><span>Submitted claims</span><strong>{{ counts.submitted }}</strong></a
-  ><a href="{{ url_for('dashboard.index',tab='received') }}"
-    ><span>Claims to review</span><strong>{{ counts.review }}</strong></a
-  >
+  <div class="panel"><span>Open reports</span><strong>{{ open_count }}</strong></div>
+  <div class="panel"><span>Submitted claims</span><strong>{{ submitted | length }}</strong></div>
+  <div class="panel"><span>Claims to review</span><strong>{{ pending_count }}</strong></div>
 </div>
-<nav class="tabs" aria-label="Dashboard sections">
-  {% for key,label in [('reports','My reports'),('submitted','Submitted
-  claims'),('received','Received claims')] %}<a
-    href="{{ url_for('dashboard.index',tab=key) }}"
-    aria-current="{{ 'page' if tab == key else 'false' }}"
-    >{{ label }}</a
-  >{% endfor %}
+<nav class="tabs" aria-label="Dashboard">
+  {% for key, text in [('reports', 'My reports'), ('submitted', 'Submitted claims'), ('received', 'Received claims')] %}
+    <a href="{{ url_for('dashboard.index', view=key) }}"{% if key == view %} aria-current="page"{% endif %}>{{ text }}</a>
+  {% endfor %}
 </nav>
-{% if rows %}
-<div class="panel table-panel">
-  <table>
-    <caption class="sr-only">
-      {{ tab|title }} activity
-    </caption>
-    <thead>
-      <tr>
-        <th>Item</th>
-        <th>
-          {{ 'Location and date' if tab == 'reports' else 'Claim details' }}
-        </th>
-        <th>Status</th>
-        <th>Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for row in rows %}
-      <tr>
-        <td data-label="Item">
-          <a
-            class="report-title"
-            href="{{ url_for('items.detail',item_id=row.itemID) }}"
-            >{{ row.title }}</a
-          ><small>Report #{{ row.itemID }}</small>
-        </td>
-        {% if tab == 'reports' %}
-        <td data-label="Location and date">
-          {{ row.locationName }}<small>{{ row.reportDate }}</small>
-        </td>
-        <td data-label="Status">{{ report_status(row) }}</td>
-        <td data-label="Actions">
-          <div class="actions">
-            <a
-              class="button outline small"
-              href="{{ url_for('items.detail',item_id=row.itemID) }}"
-              >View</a
-            ><a
-              class="button outline small"
-              href="{{ url_for('items.edit',item_id=row.itemID) }}"
-              >Edit</a
-            ><a
-              class="button outline small"
-              href="{{ url_for('claims.review',item_id=row.itemID) }}"
-              >Claims</a
-            ><a
-              class="button danger-outline small"
-              href="{{ url_for('items.delete',item_id=row.itemID) }}"
-              >Delete</a
-            >
-          </div>
-        </td>
-        {% else %}
-        <td data-label="Claim details">
-          <span
-            >{{ ('From ' ~ row.claimantName) if tab == 'received' else
-            ('Reported by ' ~ row.reporterName) }}</span
-          >
-          <p class="claim-excerpt">{{ row.message }}</p>
-          <small>{{ row.claimDate }}</small>
-        </td>
-        <td data-label="Status">{{ badge(row.claimStatus) }}</td>
-        <td data-label="Actions">
-          {% if tab == 'received' %}<a
-            class="button outline small"
-            href="{{ url_for('claims.review',item_id=row.itemID) }}"
-            >Review claims</a
-          >{% elif row.claimStatus == 'PENDING' %}
-          <form
-            method="post"
-            action="{{ url_for('claims.withdraw',claim_id=row.claimID) }}"
-          >
-            {{ csrf() }}<button class="button outline small">
-              Withdraw claim
-            </button>
-          </form>
-          {% else %}<a
-            class="button outline small"
-            href="{{ url_for('items.detail',item_id=row.itemID) }}"
-            >View item</a
-          >{% endif %}
-        </td>
-        {% endif %}
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div class="report-list">
+  {% if view == 'reports' %}
+    {% for report in reports %}
+      <article class="dashboard-row">
+        <div class="report-overview">
+          <h2><a href="{{ url_for('items.detail', item_id=report.itemID) }}">{{ report.title }}</a></h2>
+          <p class="help">{{ report.locationName }} · {{ report.reportDate.strftime('%b %d, %Y') }}</p>
+        </div>
+        <div class="report-tags">{{ badge(report.reportType) }} {{ badge(report.status) }}</div>
+        <div class="actions">
+          {% if report.reportType == 'FOUND' %}<a class="button plain" href="{{ url_for('claims.review', item_id=report.itemID) }}">Claims</a>{% endif %}
+          <a class="button plain" href="{{ url_for('items.edit', item_id=report.itemID) }}">Edit</a>
+          <a class="button danger-outline" href="{{ url_for('items.delete', item_id=report.itemID) }}">Delete</a>
+        </div>
+      </article>
+    {% else %}
+      <div class="panel"><p>You haven’t posted a report yet.</p></div>
+    {% endfor %}
+  {% else %}
+    {% for claim in submitted if view == 'submitted' %}
+      <article class="dashboard-row">
+        <div class="report-overview">
+          <h2><a href="{{ url_for('items.detail', item_id=claim.itemID) }}">{{ claim.title }}</a></h2>
+          <p class="help">{{ claim.claimDate.strftime('%b %d, %Y') }}</p>
+          <p class="preserve-lines">{{ claim.message }}</p>
+        </div>
+        <div>{{ badge(claim.claimStatus) }}</div>
+      </article>
+    {% endfor %}
+    {% for claim in received if view == 'received' %}
+      <article class="dashboard-row">
+        <div class="report-overview">
+          <h2><a href="{{ url_for('claims.review', item_id=claim.itemID) }}">{{ claim.title }}</a></h2>
+          <p class="help">{{ claim.claimant }} · {{ claim.claimDate.strftime('%b %d, %Y') }}</p>
+        </div>
+        <div>{{ badge(claim.claimStatus) }}</div>
+        <a class="button plain" href="{{ url_for('claims.review', item_id=claim.itemID) }}">Review</a>
+      </article>
+    {% endfor %}
+    {% if (view == 'submitted' and not submitted) or (view == 'received' and not received) %}
+      <div class="panel"><p>You have no {{ view }} claims.</p></div>
+    {% endif %}
+  {% endif %}
 </div>
-{% else %}
-<section class="panel empty">
-  <h2>{{ 'No reports yet' if tab == 'reports' else 'No claims yet' }}</h2>
-  <p>
-    {{ 'Found something on campus? Help its owner find it.' if tab == 'reports'
-    else 'Your claim activity will appear here.' }}
-  </p>
-  <a
-    class="button outline"
-    href="{{ url_for('items.create') if tab == 'reports' else url_for('items.index') }}"
-    >{{ 'Create a report' if tab == 'reports' else 'Browse found items' }}</a
-  >
-</section>
-{% endif %} {% endblock %}
+{% endblock %}

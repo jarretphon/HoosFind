@@ -1,14 +1,26 @@
-"""Personal report and claim overview."""
-from flask import abort, g, render_template, request
+from flask import g, render_template, request
+
+from app.auth.routes import login_required
+
 from . import bp, queries
-from ..security import login_required
 
 
 @bp.get("/")
 @login_required
 def index():
-    tab = request.args.get("tab","reports")
-    if tab not in {"reports","submitted","received"}:
-        abort(400,"Unknown dashboard tab.")
-    rows = queries.reports(g.user["userID"]) if tab == "reports" else queries.claims(g.user["userID"],tab == "received")
-    return render_template("dashboard/index.html",counts=queries.summary(g.user["userID"]),tab=tab,rows=rows)
+    user_id = g.user["userID"]
+    view = request.args.get("view", "reports")
+    if view not in {"reports", "submitted", "received"}:
+        view = "reports"
+    reports = queries.my_reports(user_id)
+    submitted = queries.submitted_claims(user_id)
+    received = queries.received_claims(user_id)
+    return render_template(
+        "dashboard/index.html",
+        view=view,
+        reports=reports,
+        submitted=submitted,
+        received=received,
+        open_count=sum(report["status"] == "OPEN" for report in reports),
+        pending_count=sum(claim["claimStatus"] == "PENDING" for claim in received),
+    )

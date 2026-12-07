@@ -1,0 +1,51 @@
+services:
+  db:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_DATABASE: hoosfind
+      MYSQL_USER: hoosfind_app
+      MYSQL_PASSWORD: ${HOOSFIND_DB_PASSWORD:-hoosfind-local-app}
+      MYSQL_ROOT_PASSWORD: ${HOOSFIND_ROOT_PASSWORD:-hoosfind-local-setup}
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/20-seed.sql:ro
+      - ./database/privileges.sql:/docker-entrypoint-initdb.d/30-privileges.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -N -e 'SELECT itemID FROM item_report LIMIT 1'
+      interval: 3s
+      timeout: 4s
+      retries: 25
+      start_period: 20s
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_NAME: hoosfind
+      DB_USER: hoosfind_app
+      DB_PASSWORD: ${HOOSFIND_DB_PASSWORD:-hoosfind-local-app}
+      SECRET_KEY: ${HOOSFIND_SECRET_KEY:-}
+      SECURE_COOKIES: ${HOOSFIND_SECURE_COOKIES:-0}
+    ports:
+      - '${HOOSFIND_BIND:-127.0.0.1}:${HOOSFIND_PORT:-8000}:8000'
+    volumes:
+      - app-data:/app/instance
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/items/', timeout=3).close()"
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+volumes:
+  mysql-data:
+  app-data:

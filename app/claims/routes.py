@@ -1,45 +1,65 @@
-"""Claim actions, restricted to the claimant or report creator as appropriate."""
-from flask import flash, g, redirect, render_template, request, url_for
+from flask import abort, flash, g, redirect, render_template, request, url_for
+from pymysql.err import MySQLError
 
-from . import bp, queries, services
-from ..items import services as item_services
-from ..security import login_required, text_field
+from app.auth.routes import login_required
+
+from . import bp, queries
+from .services import claim_error
 
 
 @bp.post("/items/<int:item_id>")
 @login_required
 def submit(item_id):
+    message = request.form.get("message", "").strip()
+    if not 1 <= len(message) <= 1000:
+        flash("Enter an identifying detail of up to 1,000 characters.", "error")
+        return redirect(url_for("items.detail", item_id=item_id))
+
     try:
-        message = text_field(request.form,"message","Identifying details",1000)
-    except ValueError as exc:
-        report = item_services.get_report(item_id)
-        claim = queries.for_user_report(item_id, g.user["userID"])
-        return render_template("items/detail.html",report=report,my_claim=claim,error=str(exc),
-                               claim_message=request.form.get("message",""),back_url=url_for("items.index")),400
-    services.submit(item_id,g.user["userID"],message)
-    flash("Claim submitted. Track the decision in your dashboard.","success")
-    return redirect(url_for("dashboard.index",tab="submitted"))
+        queries.submit(item_id, g.user["userID"], message)
+    except MySQLError as exc:
+        error = claim_error(exc)
+        if error is None:
+            raise
+        flash(error, "error")
+        return redirect(url_for("items.detail", item_id=item_id))
+
+    flash("Claim submitted.", "success")
+    return redirect(url_for("dashboard.index", view="submitted"))
 
 
 @bp.get("/items/<int:item_id>")
 @login_required
 def review(item_id):
-    report = item_services.get_report(item_id, owner_id=g.user["userID"])
-    return render_template("claims/review.html",report=report,claims=queries.for_report(item_id))
+    report = queries.reviewable_report(item_id, g.user["userID"])
+    if report is None:
+        abort(404)
+    return render_template(
+        "claims/review.html",
+        report=report,
+        claims=queries.claims_for_report(item_id, g.user["userID"]),
+    )
 
 
-@bp.post("/<int:claim_id>/decision")
+@bp.post("/items/<int:item_id>/<int:claim_id>")
 @login_required
-def decision(claim_id):
-    services.decide(claim_id,g.user["userID"],request.form.get("decision", ""))
-    claim = queries.get(claim_id)
-    flash("Claim decision saved.","success")
-    return redirect(url_for("claims.review",item_id=claim["itemID"]))
+def decide(item_id, claim_id):
+    user_id = g.user["userID"]
+    claims = queries.claims_for_report(item_id, user_id)
+    if all(claim["claimID"] != claim_id for claim in claims):
+        abort(404)
 
+    decision = request.form.get("decision")
+    if decision not in {"ACCEPTED", "REJECTED"}:
+        abort(400)
 
-@bp.post("/<int:claim_id>/withdraw")
-@login_required
-def withdraw(claim_id):
-    services.withdraw(claim_id,g.user["userID"])
-    flash("Pending claim withdrawn.","success")
-    return redirect(url_for("dashboard.index",tab="submitted"))
+    try:
+        queries.decide(decision, claim_id, user_id)
+    except MySQLError as exc:
+        error = claim_error(exc)
+        if error is None:
+            raise
+        flash(error, "error")
+    else:
+        flash("Claim accepted." if decision == "ACCEPTED" else "Claim rejected.", "success")
+    return redirect(url_for("claims.review", item_id=item_id))

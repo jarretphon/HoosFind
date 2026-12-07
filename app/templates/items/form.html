@@ -1,13 +1,66 @@
-{% extends 'base.html' %}{% from 'shared/macros.html' import csrf %}
-{% block content %}<div class="page-heading"><div><p class="eyebrow">HELP IT FIND ITS WAY HOME</p><h1>{{ 'Edit report' if report else 'Report a found item' }}</h1><p>Include helpful details so its owner can recognize it.</p></div></div>
-<section class="panel"><form method="post" enctype="multipart/form-data" class="stack report-form">{{ csrf() }}
-<label for="title">Item title</label><input id="title" name="title" value="{{ values.get('title','') }}" maxlength="150" required placeholder="e.g. Silver water bottle">
-<label for="description">Description</label><textarea id="description" name="description" rows="5" maxlength="15000" required>{{ values.get('description','') }}</textarea>
-<div class="two-columns"><div class="stack"><label for="locationID">Location found</label><select id="locationID" name="locationID" required><option value="">Choose a location</option>{% for l in locations %}<option value="{{ l.locationID }}" {% if values.get('locationID','')|string == l.locationID|string %}selected{% endif %}>{{ l.locationName }} · {{ 'Building' if l.block else 'Outdoors' }}</option>{% endfor %}</select></div><div class="stack"><label for="reportDate">Date found</label><input id="reportDate" name="reportDate" type="date" required max="{{ today }}" value="{{ values.get('reportDate','') }}"></div></div>
-<fieldset><legend>Categories <span class="muted">(choose at least one)</span></legend><div class="checkboxes">{% for c in categories %}<label><input type="checkbox" name="categoryIDs" value="{{ c.categoryID }}" {% if c.categoryID|string in selected %}checked{% endif %}>{{ c.categoryName }}</label>{% endfor %}</div></fieldset>
-<label for="photos">{{ 'Add photos' if report else 'Photos' }} <span class="muted">(optional)</span></label><input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="photo-help"><small id="photo-help">Up to five photos total, 5 MB each. JPEG, PNG, or WebP. Re-select files if the form has an error.</small>
-{% if report %}<p class="callout">Status is determined by accepted claims. Manage claims to record a match.</p>{% endif %}
-<div class="actions"><button class="button primary">{{ 'Save changes' if report else 'Create report' }}</button><a class="button outline" href="{{ url_for('items.detail',item_id=report.itemID) if report else url_for('items.index') }}">Cancel</a></div>
-</form></section>
-{% if report and report.images %}<section class="panel"><h2>Existing photos</h2><div class="image-manager">{% for image in report.images %}<div><img class="report-photo" src="{{ image.imageURL }}" alt="Photo {{ loop.index }} of {{ report.title }}"><form method="post" action="{{ url_for('items.delete_image',item_id=report.itemID,image_id=image.imageID) }}">{{ csrf() }}<button class="button danger-outline small">Remove photo {{ loop.index }}</button></form></div>{% endfor %}</div></section>{% endif %}
+{% extends 'base.html' %}
+{% block title %}HoosFind | {{ 'Edit report' if report else 'Report an item' }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('items.detail', item_id=report.itemID) if report else url_for('items.browse') }}">← {{ 'Report details' if report else 'Browse reports' }}</a>
+<header class="page-heading">
+  <div>
+    <h1>{{ 'Edit report' if report else 'Report an item' }}</h1>
+    <p>Include where and when you lost or found the item.</p>
+  </div>
+</header>
+<section class="panel form-panel">
+  <form method="post" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-grid">
+      <label>Report type
+        <select name="report_type" required>
+          {% for type in report_types %}
+            <option value="{{ type }}"{% if fields.reportType == type %} selected{% endif %}>{{ type | capitalize }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Date lost or found <input type="date" name="report_date" value="{{ fields.reportDate }}" required></label>
+    </div>
+    <label>Item title <input name="title" maxlength="150" value="{{ fields.title | default('') }}" required></label>
+    <label>Description <textarea name="description" rows="4" maxlength="4000" required>{{ fields.description | default('') }}</textarea></label>
+    <label>Location
+      <select name="location" required>
+        <option value="">Choose a location</option>
+        {% for location in locations %}
+          <option value="{{ location.locationID }}"{% if fields.locationID == location.locationID %} selected{% endif %}>{{ location.locationName }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <fieldset>
+      <legend>Categories</legend>
+      <p class="help">Choose one or more.</p>
+      <div class="checkbox-list">
+        {% for category in categories %}
+          <label><input type="checkbox" name="categories" value="{{ category.categoryID }}"{% if category.categoryID in fields.category_ids %} checked{% endif %}> {{ category.categoryName }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% if photos %}
+      <fieldset>
+        <legend>Current photos</legend>
+        <div class="photo-gallery">
+          {% for photo in photos %}
+            <label>
+              <img src="{{ photo.imageURL }}" alt="Current photo {{ loop.index }}">
+              <span><input type="checkbox" name="remove_photos" value="{{ photo.imageID }}"> Remove photo {{ loop.index }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    {% endif %}
+    <label>Upload photos <span class="optional">(optional)</span>
+      <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="photo-help">
+    </label>
+    <p class="help" id="photo-help">Up to four JPEG, PNG, or WebP photos, 5 MB each.</p>
+    <div class="actions">
+      <button class="button primary">{{ 'Save changes' if report else 'Post report' }}</button>
+      <a class="button plain" href="{{ url_for('items.detail', item_id=report.itemID) if report else url_for('items.browse') }}">Cancel</a>
+    </div>
+  </form>
+</section>
 {% endblock %}

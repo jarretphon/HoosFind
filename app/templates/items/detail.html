@@ -1,137 +1,73 @@
-{% extends 'base.html' %}{% from 'shared/macros.html' import
-csrf,badge,report_status %} {% block title %}{{ report.title }} · HoosFind{%
-endblock %} {% block content %}<a class="back-link" href="{{ back_url }}"
-  >← Back to results</a
->
-<div class="panel detail-grid">
-  <section class="gallery" aria-label="Item photos">
-    {% if report.images %}<img
-      id="gallery-main"
-      class="hero-photo report-photo"
-      src="{{ report.images[0].imageURL }}"
-      alt="{{ report.title }}"
-    />{% if report.images|length>1 %}
-    <div class="thumbnails">
-      {% for image in report.images %}<a
-        href="{{ image.imageURL }}"
-        class="gallery-choice"
-        data-image="{{ image.imageURL }}"
-        aria-label="View photo {{ loop.index }}"
-        ><img
-          class="report-photo"
-          src="{{ image.imageURL }}"
-          alt="Photo {{ loop.index }} of {{ report.title }}" /></a
-      >{% endfor %}
-    </div>
-    {% endif %} {% else %}
-    <div class="photo-placeholder hero-photo">No photo available</div>
-    {% endif %}
-    <div class="tag-row">
-      {{ report_status(report) }}{% for c in report.categories %}<span
-        class="category-tag"
-        >{{ c.categoryName }}</span
-      >{% endfor %}
-    </div>
-    <p class="muted">Reported by {{ report.reporterName }}</p>
-  </section>
-  <section>
-    <p class="eyebrow">FOUND ITEM · REPORT #{{ report.itemID }}</p>
+{% extends 'base.html' %}
+{% from 'shared/report.html' import badge, location_details %}
+{% block title %}HoosFind | {{ report.title }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('items.browse') }}">← Browse reports</a>
+<header class="page-heading">
+  <div>
+    <div class="report-tags">{{ badge(report.reportType) }} {{ badge(report.status) }}</div>
     <h1>{{ report.title }}</h1>
-    <dl class="details">
-      <dt>Location</dt>
-      <dd>
-        {{ report.locationName }}{% if report.block %}<small
-          >Building · {{ report.block }}{% if report.floor %}, floor {{
-          report.floor }}{% endif %}{% if report.roomNumber %}, {{
-          report.roomNumber }}{% endif %}</small
-        >{% else %}<small
-          >Outdoors · {{ report.area }}{% if report.closestLandmark %}, near {{
-          report.closestLandmark }}{% endif %}</small
-        >{% endif %}
-      </dd>
-      <dt>Date found</dt>
-      <dd>{{ report.reportDate }}</dd>
-      <dt>Description</dt>
-      <dd class="preserve">{{ report.description }}</dd>
-      <dt>Status</dt>
-      <dd>
-        {{ 'Matched with an owner' if report.matched else 'Open for ownership
-        claims' }}
-      </dd>
+    <p>Reported by {{ report.reporterName }}</p>
+  </div>
+  {% if is_owner %}
+    <div class="actions">
+      <a class="button plain" href="{{ url_for('items.edit', item_id=report.itemID) }}">Edit</a>
+      <a class="button danger-outline" href="{{ url_for('items.delete', item_id=report.itemID) }}">Delete</a>
+    </div>
+  {% endif %}
+</header>
+<div class="split">
+  <article class="panel">
+    <h2>Report details</h2>
+    <dl class="details-list">
+      <dt>Location</dt><dd>{{ location_details(report) }}</dd>
+      <dt>Date {{ 'found' if report.reportType == 'FOUND' else 'lost' }}</dt><dd>{{ report.reportDate.strftime('%B %d, %Y') }}</dd>
+      <dt>Categories</dt><dd>{{ categories | map(attribute='categoryName') | join(', ') }}</dd>
     </dl>
-    {% if g.user and g.user.userID == report.userID %}
-    <div class="callout">
-      <h2>Your report</h2>
-      <p>Review identifying details before accepting an ownership claim.</p>
-      <div class="actions">
-        <a
-          class="button navy"
-          href="{{ url_for('claims.review',item_id=report.itemID) }}"
-          >Review claims</a
-        ><a
-          class="button outline"
-          href="{{ url_for('items.edit',item_id=report.itemID) }}"
-          >Edit</a
-        ><a
-          class="button danger-outline"
-          href="{{ url_for('items.delete',item_id=report.itemID) }}"
-          >Delete</a
-        >
+    <p class="preserve-lines">{{ report.description }}</p>
+    {% if photos %}
+      <div class="photo-gallery">
+        {% for photo in photos %}
+          <a href="{{ photo.imageURL }}"><img src="{{ photo.imageURL }}" alt="{{ report.title }} photo {{ loop.index }}" loading="lazy"></a>
+        {% endfor %}
       </div>
-    </div>
-    {% elif my_claim %}
-    <div class="callout">
-      <h2>Your ownership claim</h2>
-      {{ badge(my_claim.claimStatus) }}
-      <p class="preserve">{{ my_claim.message }}</p>
-      <a href="{{ url_for('dashboard.index',tab='submitted') }}"
-        >Track your claim →</a
-      >
-    </div>
-    {% elif report.matched %}
-    <div class="callout">
-      <h2>This item has a match</h2>
-      <p>
-        The report creator has accepted an ownership claim. New claims are
-        closed.
-      </p>
-    </div>
-    {% elif g.user %}
-    <div class="callout">
-      <h2>Think this belongs to you?</h2>
-      <p>Share a detail only the owner would know.</p>
-      <form
-        method="post"
-        action="{{ url_for('claims.submit',item_id=report.itemID) }}"
-        class="stack"
-      >
-        {{ csrf() }}<label for="message">Identifying details</label
-        ><textarea
-          id="message"
-          name="message"
-          rows="4"
-          maxlength="1000"
-          placeholder="A sticker, marking, or something inside…"
-          required
-        >
-{{ claim_message|default('') }}</textarea
-        ><button class="button primary">Submit ownership claim</button
-        ><small
-          >Your message is visible only to you and the report creator.</small
-        >
-      </form>
-    </div>
-    {% else %}
-    <div class="callout">
-      <h2>Think this belongs to you?</h2>
-      <p>Sign in with your UVA account to submit an ownership claim.</p>
-      <a
-        class="button primary"
-        href="{{ url_for('auth.index',next=url_for('items.detail',item_id=report.itemID)) }}"
-        >Log in to claim</a
-      >
-    </div>
     {% endif %}
-  </section>
+  </article>
+  {% if is_owner %}
+    <section class="panel">
+      <h2>Manage this report</h2>
+      <div class="actions">
+        {% if report.reportType == 'FOUND' %}
+          <a class="button secondary" href="{{ url_for('claims.review', item_id=report.itemID) }}">Review claims</a>
+        {% endif %}
+        {% if report.status == 'CLAIMED' or (report.reportType == 'LOST' and report.status == 'OPEN') %}
+          <form method="post" action="{{ url_for('items.mark_returned', item_id=report.itemID) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button plain">Mark returned</button>
+          </form>
+        {% endif %}
+        {% if report.reportType == 'LOST' and report.status == 'RETURNED' %}
+          <p>This report is resolved.</p>
+        {% endif %}
+      </div>
+    </section>
+  {% elif report.reportType == 'FOUND' and report.status == 'OPEN' %}
+    <section class="panel">
+      <h2>Think this item is yours?</h2>
+      {% if g.user %}
+        <form class="stack" method="post" action="{{ url_for('claims.submit', item_id=report.itemID) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Describe an identifying detail
+            <textarea name="message" rows="4" maxlength="1000" required placeholder="For example, a sticker or an item left inside."></textarea>
+          </label>
+          <p class="help">Only you and the person who posted the report can see your claim.</p>
+          <div><button class="button primary">Submit claim</button></div>
+        </form>
+      {% else %}
+        <p>Log in to submit a claim and track its status.</p>
+        <a class="button secondary" href="{{ url_for('auth.access') }}">Log in or register</a>
+      {% endif %}
+    </section>
+  {% endif %}
 </div>
 {% endblock %}
