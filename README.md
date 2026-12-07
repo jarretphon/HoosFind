@@ -40,7 +40,8 @@ The accounts `dev_yicong`, `dev_shivam`, `dev_jarret`, and `dev_griffin` are MyS
 The developer accounts are created for `localhost` inside the database container, so to connect with the dev_yicong account, do:
 
 ```sh 
-docker compose exec -e MYSQL_PWD=yicong_password_placeholder db mysql -udev_yicong```
+docker compose exec -e MYSQL_PWD=yicong_password_placeholder db mysql -udev_yicong
+```
 
 Their passwords are placeholders set in the privileges.sql file. These should be changed to the developer's preference outside of a demo.
 
